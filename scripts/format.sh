@@ -1,0 +1,5 @@
+#!/bin/sh -e
+set -x
+
+uvx ruff check --fix
+uvx ruff format

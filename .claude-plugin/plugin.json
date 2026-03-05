@@ -1,0 +1,10 @@
+{
+  "name": "cclog",
+  "version": "0.0.1",
+  "description": "Logs Claude assistant responses and thinking blocks per session.",
+  "author": {
+    "name": "limJhyeok"
+  },
+  "keywords": ["log", "session", "thinking"],
+  "hooks": "./hooks/hooks.json"
+}

@@ -1,0 +1,17 @@
+# python
+*.pyc
+__pycache__/
+*.ipynb
+venv
+.venv
+.ruff_cache
+# test
+.coverage
+.pytest_cache
+htmlcov
+
+# env, config
+.env
+
+# IDE
+.vscode/
