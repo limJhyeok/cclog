@@ -11,6 +11,7 @@ import subprocess
 import sys
 
 GITIGNORE_ENTRY = ".claude/logs"
+_GITIGNORE_VARIANTS = {GITIGNORE_ENTRY, GITIGNORE_ENTRY + "/"}
 
 
 def get_git_root(cwd: str) -> str:
@@ -35,7 +36,7 @@ def ensure_gitignore(git_root: str):
     if os.path.exists(gitignore_path):
         with open(gitignore_path, encoding="utf-8") as f:
             lines = f.read().splitlines()
-        if any(line.strip() == GITIGNORE_ENTRY for line in lines):
+        if any(line.strip() in _GITIGNORE_VARIANTS for line in lines):
             return
         with open(gitignore_path, "a", encoding="utf-8") as f:
             f.write(f"\n{GITIGNORE_ENTRY}\n")

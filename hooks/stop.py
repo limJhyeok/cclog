@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Hook: Stop - Records Claude's thinking blocks and text response from transcript."""
+"""Hook: Stop - Records user prompts, Claude's thinking blocks and text responses from transcript."""
 
 import json
 import os
@@ -14,6 +14,7 @@ from datetime import datetime
 
 MAX_THINKING = 2000
 MAX_RESPONSE = 2000
+MAX_PROMPT = 2000
 
 
 def get_log_dir(cwd: str) -> str:
@@ -69,9 +70,9 @@ def main():
     state = load_state(state_file)
     last_line = state.get(session_id, 0)
 
-    # Collect new assistant entries since last Stop
-    thinking_blocks = []
-    text_blocks = []
+    # Collect new entries in order since last Stop
+    # Each item: ("user", [texts]) | ("assistant", [thinkings], [texts])
+    ordered_entries = []
     new_last_line = last_line
 
     with open(transcript_path, encoding="utf-8") as f:
@@ -87,32 +88,56 @@ def main():
             except Exception:
                 continue
 
-            if entry.get("type") != "assistant":
-                continue
+            entry_type = entry.get("type")
+            content = entry.get("message", {}).get("content", [])
 
-            for block in entry.get("message", {}).get("content", []):
-                bt = block.get("type")
-                if bt == "thinking":
-                    thinking_blocks.append(block.get("thinking", ""))
-                elif bt == "text":
-                    text_blocks.append(block.get("text", ""))
+            if entry_type == "user":
+                if isinstance(content, str):
+                    texts = [content] if content.strip() else []
+                else:
+                    texts = [
+                        b.get("text", "")
+                        for b in content
+                        if isinstance(b, dict) and b.get("type") == "text"
+                    ]
+                    texts = [t for t in texts if t]
+                if texts:
+                    ordered_entries.append(("user", texts))
 
-    # Write to worklog.log
-    if thinking_blocks or text_blocks:
+            elif entry_type == "assistant":
+                thinkings, texts = [], []
+                for block in content:
+                    bt = block.get("type")
+                    if bt == "thinking":
+                        thinkings.append(block.get("thinking", ""))
+                    elif bt == "text":
+                        texts.append(block.get("text", ""))
+                if thinkings or texts:
+                    ordered_entries.append(("assistant", thinkings, texts))
+
+    # Write entries in order
+    if ordered_entries:
         now = datetime.now().strftime("%H:%M:%S")
         lines = []
 
-        for thinking in thinking_blocks:
-            lines.append(f"  {now} 🧠 THINKING")
-            for ln in truncate(thinking, MAX_THINKING).splitlines():
-                lines.append(f"    {ln}")
-            lines.append("")
-
-        for text in text_blocks:
-            lines.append(f"  {now} 💬 RESPONSE")
-            for ln in truncate(text, MAX_RESPONSE).splitlines():
-                lines.append(f"    {ln}")
-            lines.append("")
+        for entry in ordered_entries:
+            if entry[0] == "user":
+                for text in entry[1]:
+                    lines.append(f"  {now} 👤 USER")
+                    for ln in truncate(text, MAX_PROMPT).splitlines():
+                        lines.append(f"    {ln}")
+                    lines.append("")
+            else:
+                for thinking in entry[1]:
+                    lines.append(f"  {now} 🧠 THINKING")
+                    for ln in truncate(thinking, MAX_THINKING).splitlines():
+                        lines.append(f"    {ln}")
+                    lines.append("")
+                for text in entry[2]:
+                    lines.append(f"  {now} 💬 RESPONSE")
+                    for ln in truncate(text, MAX_RESPONSE).splitlines():
+                        lines.append(f"    {ln}")
+                    lines.append("")
 
         with open(responses_log, "a", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
