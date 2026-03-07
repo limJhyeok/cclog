@@ -14,6 +14,8 @@ from datetime import datetime
 # Max length for detail/result strings
 MAX_DETAIL = 2000
 MAX_RESULT = 300
+MAX_THINKING = 2000
+MAX_RESPONSE = 2000
 
 
 def get_log_dir(cwd: str) -> str:
@@ -141,6 +143,87 @@ def extract_result(tool_name: str, tool_response) -> str:
     return truncate(str(tool_response), MAX_RESULT)
 
 
+def load_state(state_file: str) -> dict:
+    if os.path.exists(state_file):
+        try:
+            with open(state_file, encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {}
+
+
+def save_state(state_file: str, state: dict):
+    with open(state_file, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False)
+
+
+def truncate_block(s: str, max_len: int) -> str:
+    s = s.strip()
+    return s[:max_len] + "..." if len(s) > max_len else s
+
+
+def flush_transcript(
+    log_dir: str, session_id: str, transcript_path: str, log_file: str
+):
+    """Process new transcript lines and write thinking/response entries."""
+    if not transcript_path or not os.path.exists(transcript_path):
+        return
+
+    state_file = os.path.join(log_dir, ".transcript-state.json")
+    state = load_state(state_file)
+    last_line = state.get(session_id, 0)
+
+    ordered_entries = []
+    new_last_line = last_line
+
+    with open(transcript_path, encoding="utf-8") as f:
+        for i, line in enumerate(f):
+            if i < last_line:
+                continue
+            new_last_line = i + 1
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+            except Exception:
+                continue
+
+            if entry.get("type") != "assistant":
+                continue
+            content = entry.get("message", {}).get("content", [])
+            thinkings, texts = [], []
+            for block in content:
+                bt = block.get("type")
+                if bt == "thinking":
+                    thinkings.append(block.get("thinking", ""))
+                elif bt == "text":
+                    texts.append(block.get("text", ""))
+            if thinkings or texts:
+                ordered_entries.append((thinkings, texts))
+
+    if ordered_entries:
+        now = datetime.now().strftime("%H:%M:%S")
+        lines = []
+        for thinkings, texts in ordered_entries:
+            for thinking in thinkings:
+                lines.append(f"  {now} 🧠 THINKING")
+                for ln in truncate_block(thinking, MAX_THINKING).splitlines():
+                    lines.append(f"    {ln}")
+                lines.append("")
+            for text in texts:
+                lines.append(f"  {now} 💬 RESPONSE")
+                for ln in truncate_block(text, MAX_RESPONSE).splitlines():
+                    lines.append(f"    {ln}")
+                lines.append("")
+        with open(log_file, "a", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+
+    state[session_id] = new_last_line
+    save_state(state_file, state)
+
+
 def main():
     data = json.load(sys.stdin)
     cwd = data.get("cwd", os.getcwd())
@@ -149,12 +232,17 @@ def main():
     tool_name = data.get("tool_name", "Unknown")
     tool_input = data.get("tool_input", {})
     tool_response = data.get("tool_response")
+    transcript_path = data.get("transcript_path", "")
+
+    log_dir = get_log_dir(cwd)
+    log_file = os.path.join(log_dir, f"{session_id}.log")
+
+    # Flush any pending thinking/response entries from transcript before logging tool call
+    flush_transcript(log_dir, session_id, transcript_path, log_file)
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     detail = extract_detail(tool_name, tool_input, cwd)
     result = extract_result(tool_name, tool_response)
-
-    log_file = os.path.join(get_log_dir(cwd), f"{session_id}.log")
 
     parts = [f"  {now} [{tool_name}]"]
     if detail:

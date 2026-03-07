@@ -367,3 +367,100 @@ class TestMain:
             encoding="utf-8"
         )
         assert "→" not in content
+
+    def test_flushes_transcript_before_tool_entry(self, tmp_path, monkeypatch):
+        # Create a transcript with a thinking block followed by a tool_use
+        transcript = tmp_path / "transcript.jsonl"
+        lines = [
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "message": {
+                        "content": [{"type": "thinking", "thinking": "Let me think..."}]
+                    },
+                }
+            ),
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "message": {
+                        "content": [
+                            {
+                                "type": "tool_use",
+                                "id": "t1",
+                                "name": "Bash",
+                                "input": {},
+                            }
+                        ]
+                    },
+                }
+            ),
+        ]
+        transcript.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self._run(
+            monkeypatch,
+            {
+                "cwd": str(tmp_path),
+                "session_id": "sess-flush",
+                "tool_name": "Bash",
+                "tool_input": {"command": "echo hi"},
+                "tool_response": {"exit_code": 0, "output": "hi", "error": ""},
+                "transcript_path": str(transcript),
+            },
+        )
+        content = (tmp_path / ".claude" / "logs" / "sess-flush.log").read_text(
+            encoding="utf-8"
+        )
+        # Thinking should appear BEFORE the tool entry
+        assert "THINKING" in content
+        assert "Let me think..." in content
+        assert content.index("THINKING") < content.index("[Bash]")
+
+    def test_transcript_state_shared_with_stop(self, tmp_path, monkeypatch):
+        # After PostToolUse flushes transcript, Stop should not re-process same lines
+        transcript = tmp_path / "transcript.jsonl"
+        lines = [
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "message": {
+                        "content": [{"type": "thinking", "thinking": "First thought"}]
+                    },
+                }
+            ),
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "message": {
+                        "content": [
+                            {
+                                "type": "tool_use",
+                                "id": "t1",
+                                "name": "Bash",
+                                "input": {},
+                            }
+                        ]
+                    },
+                }
+            ),
+        ]
+        transcript.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        # Run PostToolUse — flushes transcript
+        self._run(
+            monkeypatch,
+            {
+                "cwd": str(tmp_path),
+                "session_id": "sess-shared",
+                "tool_name": "Bash",
+                "tool_input": {"command": "echo hi"},
+                "tool_response": None,
+                "transcript_path": str(transcript),
+            },
+        )
+
+        # Verify state file was updated
+        state_file = tmp_path / ".claude" / "logs" / ".transcript-state.json"
+        assert state_file.exists()
+        state = json.loads(state_file.read_text(encoding="utf-8"))
+        assert state["sess-shared"] == 2  # processed 2 lines

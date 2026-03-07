@@ -96,35 +96,7 @@ class TestMain:
         content = log_file.read_text(encoding="utf-8")
         assert "Hello!" in content
 
-    def test_writes_user_prompt(self, tmp_path, monkeypatch):
-        transcript = tmp_path / "transcript.jsonl"
-        transcript.write_text(
-            json.dumps(
-                {
-                    "type": "user",
-                    "message": {"content": [{"type": "text", "text": "Hello Claude!"}]},
-                }
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-        payload = json.dumps(
-            {
-                "cwd": str(tmp_path),
-                "session_id": "sess-user",
-                "transcript_path": str(transcript),
-            }
-        )
-        monkeypatch.setattr("sys.stdin", __import__("io").StringIO(payload))
-        stop.main()
-
-        content = (tmp_path / ".claude" / "logs" / "sess-user.log").read_text(
-            encoding="utf-8"
-        )
-        assert "👤 USER" in content
-        assert "Hello Claude!" in content
-
-    def test_user_and_assistant_in_order(self, tmp_path, monkeypatch):
+    def test_skips_user_entries(self, tmp_path, monkeypatch):
         transcript = tmp_path / "transcript.jsonl"
         lines = [
             json.dumps(
@@ -154,61 +126,5 @@ class TestMain:
         content = (tmp_path / ".claude" / "logs" / "sess-order.log").read_text(
             encoding="utf-8"
         )
-        assert content.index("My question") < content.index("My answer")
-
-    def test_writes_user_prompt_string_content(self, tmp_path, monkeypatch):
-        # user messages where content is a plain string (not a list of blocks)
-        transcript = tmp_path / "transcript.jsonl"
-        transcript.write_text(
-            json.dumps(
-                {
-                    "type": "user",
-                    "message": {"content": "Hello plain string!"},
-                }
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-        payload = json.dumps(
-            {
-                "cwd": str(tmp_path),
-                "session_id": "sess-struser",
-                "transcript_path": str(transcript),
-            }
-        )
-        monkeypatch.setattr("sys.stdin", __import__("io").StringIO(payload))
-        stop.main()
-
-        content = (tmp_path / ".claude" / "logs" / "sess-struser.log").read_text(
-            encoding="utf-8"
-        )
-        assert "👤 USER" in content
-        assert "Hello plain string!" in content
-
-    def test_user_tool_result_blocks_ignored(self, tmp_path, monkeypatch):
-        # user messages with tool_result blocks (not text) should not produce USER entries
-        transcript = tmp_path / "transcript.jsonl"
-        transcript.write_text(
-            json.dumps(
-                {
-                    "type": "user",
-                    "message": {
-                        "content": [{"type": "tool_result", "content": "some output"}]
-                    },
-                }
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-        payload = json.dumps(
-            {
-                "cwd": str(tmp_path),
-                "session_id": "sess-toolresult",
-                "transcript_path": str(transcript),
-            }
-        )
-        monkeypatch.setattr("sys.stdin", __import__("io").StringIO(payload))
-        stop.main()
-
-        log_file = tmp_path / ".claude" / "logs" / "sess-toolresult.log"
-        assert not log_file.exists()
+        assert "My answer" in content
+        assert "My question" not in content
