@@ -1,0 +1,11 @@
+{
+  "name": "cclog",
+  "owner": { "name": "limJhyeok" },
+  "plugins": [
+    {
+      "name": "cclog",
+      "source": "./",
+      "description": "Logs Claude assistant responses and thinking blocks per session."
+    }
+  ]
+}
