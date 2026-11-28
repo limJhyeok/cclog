@@ -1,5 +1,8 @@
 # cclog
 
+[![English](https://img.shields.io/badge/lang-English-blue.svg)](README.md)
+[![한국어](https://img.shields.io/badge/lang-한국어-red.svg)](README.ko.md)
+
 A Claude Code plugin that automatically logs assistant responses and thinking blocks per session.
 
 ## Features
@@ -8,14 +11,7 @@ A Claude Code plugin that automatically logs assistant responses and thinking bl
 - **Thinking & response capture** — records both `<thinking>` blocks and text responses from the transcript on every `Stop` event
 - **Auto `.gitignore`** — on session start, automatically adds `.claude/logs` to your repo's `.gitignore` if not already present
 
-## How It Works
-
-| Hook | Trigger | Action |
-|------|---------|--------|
-| `SessionStart` | Session begins | Adds `.claude/logs` to `.gitignore` |
-| `Stop` | Assistant finishes a response | Appends thinking/response to `.claude/logs/{session_id}.log` |
-
-### Log format
+## Log Format
 
 ```
   14:23:01 🧠 THINKING
@@ -64,21 +60,4 @@ uv sync --dev
 
 # Run tests
 uv run pytest tests/ -v
-```
-
-## Project Structure
-
-```
-cclog/
-├── hooks/
-│   ├── hooks.json          # Hook event configuration
-│   ├── session_start.py    # SessionStart hook
-│   └── stop.py             # Stop hook
-├── tests/
-│   ├── conftest.py
-│   ├── test_session_start.py
-│   └── test_stop.py
-├── .claude-plugin/
-│   └── plugin.json         # Plugin metadata
-└── pyproject.toml
 ```
