@@ -29,17 +29,31 @@ A Claude Code plugin that automatically logs assistant responses and thinking bl
 
 Requires [Claude Code](https://docs.anthropic.com/claude-code) and [uv](https://github.com/astral-sh/uv).
 
-```bash
-git clone https://github.com/limJhyeok/cclog
-cd cclog
+Inside Claude Code, add this repository as a plugin marketplace and install the plugin:
+
+```
+/plugin marketplace add limJhyeok/cclog
+/plugin install cclog@cclog
 ```
 
-Register the plugin in your Claude Code settings:
+Restart Claude Code to activate the hooks. Logs are written to `.claude/logs/` in your project.
 
-```json
-{
-  "plugins": ["/path/to/cclog"]
-}
+### Local install (for development)
+
+```bash
+git clone https://github.com/limJhyeok/cclog
+```
+
+```
+/plugin marketplace add /path/to/cclog
+/plugin install cclog@cclog
+```
+
+### Update / Uninstall
+
+```
+/plugin marketplace update cclog
+/plugin uninstall cclog@cclog
 ```
 
 ## Development
